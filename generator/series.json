@@ -1,0 +1,45 @@
+{
+ "day": 3,
+ "best": 5,
+ "history": [
+  {
+   "day": 1,
+   "mode": "ring",
+   "seed": 7932,
+   "n": 25,
+   "place": 7,
+   "winner": "Argentina",
+   "best": 7,
+   "new_best": false,
+   "dur": 21.65,
+   "add": null,
+   "by": null
+  },
+  {
+   "day": 2,
+   "mode": "spikes",
+   "seed": 15851,
+   "n": 21,
+   "place": 6,
+   "winner": "Malaysia",
+   "best": 6,
+   "new_best": true,
+   "dur": 16.97,
+   "add": null,
+   "by": null
+  },
+  {
+   "day": 3,
+   "mode": "hole",
+   "seed": 23770,
+   "n": 18,
+   "place": 5,
+   "winner": "Australia",
+   "best": 5,
+   "new_best": true,
+   "dur": 20.03,
+   "add": null,
+   "by": null
+  }
+ ]
+}
