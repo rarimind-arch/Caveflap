@@ -49,22 +49,24 @@ def C(rgb, a=255):
 
 # ───────────────────────────── simulation ─────────────────────────────
 class Sim:
-    def __init__(s, mode, seed):
+    def __init__(s, mode, seed, opts=None):
+        o = opts or {}
         s.mode, s.rng = mode, random.Random(seed)
         rng = s.rng
         if mode == 'race':
             n = rng.randint(10, 13)
         elif mode == 'hole':
-            n = rng.randint(16, 22)
+            n = rng.randint(*o.get('n_hole', (16, 22)))
         else:
-            n = rng.randint(18, 26)
+            n = rng.randint(*o.get('n', (18, 26)))
         picks = rng.sample(COUNTRIES, n)
         if not any(c[0] == 'lt' for c in picks) and rng.random() < 0.35:
             picks[0] = ('lt', 'Lithuania')
         s.codes = [p[0] for p in picks]; s.names = [p[1] for p in picks]
         s.n = n
-        s.r = 23.0 if mode == 'race' else (32.0 if n <= 20 else 29.0)
-        s.T = rng.uniform(14.5, 17.0)           # target time of final decisive moment
+        s.r = 23.0 if mode == 'race' else o.get('r_fn', lambda k: 32.0 if k <= 20 else 29.0)(n)
+        s.T = rng.uniform(*o.get('T', (14.5, 17.0)))           # target time of final decisive moment
+        s.duel_hold = o.get('duel_hold', 2.2)
         s.speed = rng.uniform(560, 640) if mode != 'race' else rng.uniform(520, 600)
         s.alive = np.ones(n, bool)
         s.R = R0
@@ -128,7 +130,7 @@ class Sim:
         if s.mode != 'race' and na == 2:
             # final duel: hold tension ~2.2s, then release
             if not hasattr(s, 'duel_t'): s.duel_t = s.t
-            want = 0.02 if s.t - s.duel_t < 2.2 else 0.25 + (s.t - s.duel_t - 2.2) * 0.6
+            want = 0.02 if s.t - s.duel_t < s.duel_hold else 0.25 + (s.t - s.duel_t - s.duel_hold) * 0.6
         if s.mode == 'race' and k == 1:
             if not hasattr(s, 'duel_t'): s.duel_t = s.t
             want = 0.2 if s.t - s.duel_t < 1.2 else 1.0
@@ -653,12 +655,13 @@ def build_audio(sim, total, path):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
 
 # ───────────────────────────── main ─────────────────────────────
-def make_sim(mode, seed):
+def make_sim(mode, seed, opts=None, dur_rng=None):
+    lo, hi = dur_rng or ((12.5 if mode == 'race' else 14.0), 20.5)
     for k in range(40):
-        sim = Sim(mode, seed * 100 + k)
+        sim = Sim(mode, seed * 100 + k, opts)
         ok = sim.run()
         dur = len(sim.frames) * DT
-        if ok and (12.5 if mode == 'race' else 14.0) <= dur <= 20.5:
+        if ok and lo <= dur <= hi:
             return sim
     raise RuntimeError('no good sim')
 
