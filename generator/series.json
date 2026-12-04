@@ -1,6 +1,6 @@
 {
- "day": 3,
- "best": 5,
+ "day": 8,
+ "best": 2,
  "history": [
   {
    "day": 1,
@@ -40,6 +40,100 @@
    "dur": 20.03,
    "add": null,
    "by": null
+  },
+  {
+   "day": 4,
+   "mode": "ring",
+   "seed": 61066,
+   "n": 19,
+   "place": 4,
+   "winner": "Argentina",
+   "rival_place": 1,
+   "best": 4,
+   "new_best": true,
+   "dur": 19.23,
+   "near_misses": [
+    2.35,
+    7.62
+   ],
+   "score": 10.31,
+   "v": 3
+  },
+  {
+   "day": 5,
+   "mode": "spikes",
+   "seed": 52777,
+   "n": 17,
+   "place": 3,
+   "winner": "Qatar",
+   "rival_place": 12,
+   "best": 3,
+   "new_best": true,
+   "dur": 17.67,
+   "near_misses": [
+    3.9,
+    5.87,
+    8.53
+   ],
+   "score": 13.14,
+   "v": 3
+  },
+  {
+   "day": 6,
+   "mode": "hole",
+   "seed": 65761,
+   "n": 16,
+   "place": 2,
+   "winner": "Argentina",
+   "rival_place": 1,
+   "best": 2,
+   "new_best": true,
+   "dur": 19.42,
+   "near_misses": [
+    5.07,
+    8.55,
+    10.72
+   ],
+   "score": 13.47,
+   "v": 3
+  },
+  {
+   "day": 7,
+   "mode": "ring",
+   "seed": 84823,
+   "n": 19,
+   "place": 3,
+   "winner": "Ghana",
+   "rival_place": 2,
+   "best": 2,
+   "new_best": false,
+   "dur": 20.42,
+   "near_misses": [
+    2.17,
+    4.53
+   ],
+   "score": 9.89,
+   "v": 3
+  },
+  {
+   "day": 8,
+   "mode": "spikes",
+   "seed": 85651,
+   "n": 15,
+   "place": 2,
+   "winner": "Germany",
+   "rival_place": 5,
+   "best": 2,
+   "new_best": false,
+   "dur": 19.07,
+   "near_misses": [
+    3.82,
+    7.82,
+    10.32
+   ],
+   "score": 13.35,
+   "v": 3
   }
- ]
+ ],
+ "rival": "Argentina"
 }
