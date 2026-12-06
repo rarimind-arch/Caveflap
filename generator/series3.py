@@ -24,6 +24,7 @@ HERO, HERO_NAME = 'br', 'Brazil'
 RIVAL, RIVAL_NAME = 'ar', 'Argentina'
 GOLD, GREEN, SKY, RED, CYAN = (255, 215, 0), (0, 190, 90), (110, 195, 255), (255, 55, 85), (90, 220, 255)
 WHITE = (255, 255, 255)
+BR_COLS = [(0, 170, 70), (255, 223, 0), (30, 80, 200), (255, 255, 255), (255, 215, 0)]
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, 'series.json')
 MODES = ['ring', 'spikes', 'hole']
@@ -123,8 +124,11 @@ def direct(mode, place, rival_place, seed0, tries):
         hi = next(i for i, p in order.items() if p == place)
         nm = near_misses(sim, hi)
         dur = len(sim.frames) * DT
-        duel = dur - next((et for et, kd, d in sim.events if kd == 'out' and d['left'] == 2), dur)
+        t_duel = next((et for et, kd, d in sim.events if kd == 'out' and d['left'] == 2), dur)
+        duel = dur - t_duel
         score = 3 * len(nm) + (2 if nm and nm[0][0] < 5.5 else 0) - 0.35 * abs(dur - 14.0) + min(duel, 2.5)
+        if place == 1:   # finale: the hero must survive a scare inside the final duel
+            score += 4 * sum(1 for t_, m_ in nm if t_ > t_duel - 0.3) + min(duel, 3.2)
         if best is None or score > best[0]:
             best = (score, seed, sim, nm)
     return best
@@ -183,12 +187,14 @@ class R3(gen.Renderer):
         s.ep, s.hi, s.ri, s.nm = ep, hi, ri, list(nm)
         order = finish_order(sim)
         s.loser2 = next(i for i, p in order.items() if p == 2)
-        s.hero_final = ep['place'] == 2
+        s.hero_final = ep['place'] == 2          # hero LOST the final duel
+        s.hero_win = ep['place'] == 1            # series finale: hero wins
         s.t_end = (len(sim.frames) - 1) * DT
-        slow_len = 0.95 if s.hero_final else 0.6
+        slow_len = 1.15 if s.hero_win else (0.95 if s.hero_final else 0.6)
         s.ts0 = s.t_end - slow_len
         s.tmap = s.build_tmap(rate=0.3)
-        s.nsim, s.nfz, s.nend = len(s.tmap), int(FREEZE * FPS), int(END_LEN * FPS)
+        s.fz_len = 0.8 if s.hero_win else FREEZE
+        s.nsim, s.nfz, s.nend = len(s.tmap), int(s.fz_len * FPS), int((3.7 if s.hero_win else END_LEN) * FPS)
         s.ntot = s.nsim + s.nfz + s.nend
         s.prev_ts = 0.0; s.dep = 0.0
         s.popups, s.sparts = [], []
@@ -234,7 +240,7 @@ class R3(gen.Renderer):
                 F = F + (mid - F) * 0.28 * k
             S = S * (1 + 0.10 * k)
         if phase == 'freeze':
-            u = (t - s.nsim * DT) / FREEZE
+            u = (t - s.nsim * DT) / s.fz_len
             S = S * (1 + 0.05 * (1 - u))
         return S, F, A
 
@@ -308,7 +314,7 @@ class R3(gen.Renderer):
         if phase == 'freeze':
             s.draw_freeze(c, t - s.nsim * DT)
         if phase == 'end':
-            s.draw_end(c, t - (s.nsim + s.nfz) * DT)
+            (s.draw_end_win if s.hero_win else s.draw_end)(c, t - (s.nsim + s.nfz) * DT)
         arr = s.surf.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)
         if idx == 0: s.frame0 = arr.copy()
         nx = int(XFADE * FPS)
@@ -414,13 +420,13 @@ class R3(gen.Renderer):
                                              [skia.Color(0, 0, 0, 0), skia.Color(150, 0, 20, int((90 + 70 * hb) * k))], [0.5, 1])
         c.drawRect(skia.Rect(0, 0, W, H), skia.Paint(Shader=vig))
 
-    def draw_title(s, c):
+    def draw_title(s, c, line2='UNTIL BRAZIL WINS', col2=None, scale2=1.0):
         day = s.ep['day']
         w = text(c, f"DAY {day}", W / 2, 222, 112, C(GOLD), stroke=12)
         fl = s.art.flag(HERO, 34)
         for x in (W / 2 - w / 2 - 58, W / 2 + w / 2 + 58):
             c.drawImage(fl, x - fl.width() / 2, 182 - fl.height() / 2, skia.SamplingOptions(skia.FilterMode.kLinear))
-        text(c, 'UNTIL BRAZIL WINS', W / 2, 296, 62, skia.ColorWHITE, stroke=10)
+        text(c, line2, W / 2, 296, 62, col2 if col2 is not None else skia.ColorWHITE, stroke=10, scale=scale2)
 
     def draw_hud(s, c, st, t):
         sim, ep = s.sim, s.ep
@@ -476,6 +482,7 @@ class R3(gen.Renderer):
             c.restore(); fresh = True
         if n == 2 and not fresh:
             al = [i for i in range(sim.n) if st['alive'][i]]
+            if s.hi in al: al = [s.hi] + [i for i in al if i != s.hi]
             msg = f"{sim.names[al[0]].upper()} VS {sim.names[al[1]].upper()}"
             sc2 = 1 + 0.05 * math.sin(t * 14)
             size = fit(msg, 42, 760, TF_X); f = skia.Font(TF_X, size); w = f.measureText(msg)
@@ -497,7 +504,23 @@ class R3(gen.Renderer):
     def draw_freeze(s, c, tt):
         fl = max(0, 1 - tt / 0.16)
         if fl > 0: c.drawRect(skia.Rect(0, 0, W, H), skia.Paint(Color=skia.Color(255, 255, 255, int(200 * fl))))
-        if s.hero_final:
+        if s.hero_win:
+            if not getattr(s, '_won_burst', False):
+                s._won_burst = True
+                hx, hy = s.sim.frames[-1]['pos'][s.hi]
+                for col in BR_COLS: s.burst(hx, hy, col, 22, 900)
+            sc = ease_back(min(1, tt / 0.18)); j = s.rng.uniform(-4, 4)
+            gl = 0.5 + 0.5 * math.sin(tt * 22)
+            c.save(); c.translate(W / 2 + j, VCY - 10); c.rotate(-4); c.scale(sc, sc)
+            f = skia.Font(TF_B, 172); w = f.measureText('FINALLY!')
+            c.drawString('FINALLY!', -w / 2, 50, f, skia.Paint(Color=skia.Color(0, 200, 90, int(120 + 100 * gl)), AntiAlias=True,
+                         MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 26)))
+            text(c, 'FINALLY!', 0, 50, 172, C(GOLD), stroke=16)
+            c.restore()
+            if tt > 0.22:
+                u = ease_back(min(1, (tt - 0.22) / 0.2))
+                text(c, 'BRAZIL WINS!', W / 2, VCY + 150, 76, skia.ColorWHITE, stroke=11, scale=u)
+        elif s.hero_final:
             sc = ease_back(min(1, tt / 0.16)); j = s.rng.uniform(-6, 6)
             c.save(); c.translate(W / 2 + j, VCY - 10); c.rotate(-4); c.scale(sc, sc)
             text(c, 'NOOOO!', 0, 50, 168, C(RED), stroke=16)
@@ -553,6 +576,80 @@ class R3(gen.Renderer):
                 p.setColor(C(q[5], int(255 * min(1, q[4] * 2)))); c.drawCircle(q[0], q[1], q[6], p); keep.append(q)
         s.sparts = keep
         s.draw_title(c)
+
+    def draw_end_win(s, c, tt):
+        """series finale end card: champion medal, 9-day journey, next-series CTA"""
+        sim, ep = s.sim, s.ep
+        a = ease_out(tt / 0.2)
+        c.drawRect(skia.Rect(0, 0, W, H), skia.Paint(Color=skia.Color(0, 0, 0, int(205 * a))))
+        if tt < 0.02:
+            for k in range(170):
+                s.sparts.append([s.rng.uniform(80, W - 80), s.rng.uniform(380, 680), s.rng.uniform(-260, 260), s.rng.uniform(60, 560),
+                                 s.rng.uniform(1.4, 2.6), s.rng.choice(BR_COLS), s.rng.uniform(5, 11)])
+        if 0.3 < tt < 3.2:   # confetti rain
+            for k in range(2):
+                s.sparts.append([s.rng.uniform(60, W - 140), 330, s.rng.uniform(-60, 60), s.rng.uniform(120, 300),
+                                 s.rng.uniform(2.0, 3.2), s.rng.choice(BR_COLS), s.rng.uniform(4, 8)])
+        ECX = 505
+        # rays (green / yellow)
+        cy, R = 612, 112
+        c.save(); c.translate(ECX, cy); c.rotate(tt * 35)
+        for k in range(16):
+            c.rotate(360 / 16); p = skia.Path(); p.moveTo(0, 0); p.lineTo(-44, -560); p.lineTo(44, -560); p.close()
+            col = (0, 200, 90) if k % 2 else (255, 223, 0)
+            c.drawPath(p, skia.Paint(Color=C(col, int(46 * a)), AntiAlias=True))
+        c.restore()
+        ms = ease_back(min(1, tt / 0.3))
+        img = s.art.flag(HERO, R)
+        c.save(); c.translate(ECX, cy); c.scale(ms, ms)
+        c.drawCircle(0, 0, R + 16, skia.Paint(Color=C(GOLD), AntiAlias=True, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 20)))
+        c.drawCircle(0, 0, R + 9, skia.Paint(Color=C(GOLD), AntiAlias=True))
+        c.drawImage(img, -img.width() / 2, -img.height() / 2, skia.SamplingOptions(skia.FilterMode.kLinear))
+        k = R / 175; y0 = -R - 18 * k
+        cr = skia.Path(); cr.moveTo(-95 * k, y0); cr.lineTo(-110 * k, y0 - 95 * k); cr.lineTo(-48 * k, y0 - 45 * k)
+        cr.lineTo(0, y0 - 120 * k); cr.lineTo(48 * k, y0 - 45 * k); cr.lineTo(110 * k, y0 - 95 * k); cr.lineTo(95 * k, y0); cr.close()
+        c.drawPath(cr, skia.Paint(Color=skia.Color(255, 200, 30), AntiAlias=True))
+        c.drawPath(cr, skia.Paint(Color=skia.Color(140, 80, 0), Style=skia.Paint.kStroke_Style, StrokeWidth=4, AntiAlias=True))
+        c.restore()
+        # confetti behind the text
+        keep = []; p = skia.Paint(AntiAlias=True)
+        for q in s.sparts:
+            q[0] += q[2] * DT; q[1] += q[3] * DT; q[2] *= 0.97; q[3] = q[3] * 0.97 + 12; q[4] -= DT
+            if q[4] > 0:
+                p.setColor(C(q[5], int(200 * min(1, q[4] * 2)))); c.drawCircle(q[0], q[1], q[6], p); keep.append(q)
+        s.sparts = keep
+        hs = ease_back(min(1, max(0, tt - 0.08) / 0.3))
+        text(c, 'BRAZIL WINS!', ECX, 838, fit('BRAZIL WINS!', 100, 820), C(GOLD), stroke=12, scale=hs)
+        if tt > 0.25:
+            u = ease_back(min(1, (tt - 0.25) / 0.25))
+            text(c, f"IT ONLY TOOK {ep['day']} DAYS", ECX, 912, 50, skia.ColorWHITE, tf=TF_B, stroke=9, scale=u)
+        # the journey
+        places = ep.get('journey') or []
+        if places and tt > 0.4:
+            text(c, 'THE JOURNEY', ECX, 990, 30, C(CYAN), tf=TF_X, shadow=False, stroke=6)
+            n = len(places); sp = 84; rr0 = 30; y = 1056
+            x0 = ECX - sp * (n - 1) / 2
+            shown = sum(1 for kk in range(n) if tt > 0.45 + kk * 0.085)
+            if shown > 1:
+                c.drawLine(x0, y, x0 + sp * (shown - 1), y, skia.Paint(Color=skia.Color(255, 255, 255, 70), StrokeWidth=4, AntiAlias=True))
+            for kk, p in enumerate(places):
+                t0 = 0.45 + kk * 0.085
+                u = ease_back(min(1, max(0, (tt - t0) / 0.2)))
+                if u <= 0: continue
+                col = GOLD if p == 1 else (205, 210, 220) if p == 2 else (215, 135, 60) if p == 3 else (255, 70, 90)
+                x = x0 + kk * sp; rr = rr0 * (1.3 if p == 1 else 1.0) * u
+                if p == 1:
+                    c.drawCircle(x, y, rr + 14, skia.Paint(Color=C(GOLD, 150), AntiAlias=True, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 12)))
+                c.drawCircle(x, y, rr, skia.Paint(Color=skia.Color(18, 18, 32), AntiAlias=True))
+                c.drawCircle(x, y, rr, skia.Paint(Color=C(col), Style=skia.Paint.kStroke_Style, StrokeWidth=5, AntiAlias=True))
+                fs = 36 * u * (1.2 if p == 1 else 1.0)
+                text(c, f"#{p}" if p == 1 else str(p), x, y + fs * 0.36, fs, C(col), tf=TF_B, shadow=False, stroke=0)
+                text(c, f"D{kk + 1}", x, y + rr0 * 1.3 + 34, 22, skia.Color(190, 195, 210), tf=TF_X, shadow=False)
+        if tt > 1.35:
+            al = min(1, (tt - 1.35) / 0.15)
+            rich(c, s.art, "WHO'S NEXT? COMMENT A COUNTRY", ECX, 1204, 52, CYAN, stroke=8, tf=TF_B, maxw=800, alpha=al)
+            rich(c, s.art, 'SUBSCRIBE FOR THE NEXT SERIES', ECX, 1286, 48, GOLD, stroke=8, tf=TF_B, maxw=800, alpha=al)
+        s.draw_title(c, 'BRAZIL WON!', skia.Color(60, 235, 120), scale2=ease_back(min(1, tt / 0.3)))
 
 
 # ───────────────────────── audio ─────────────────────────
@@ -632,8 +729,38 @@ def build_audio3(rd, path):
     for k, nn in enumerate([60, 64, 67, 72, 76, 79, 84]):
         add(tone(mid(nn), 0.9, 0.2, 3.5), te + k * 0.055)
     add(noise(1.2, 0.12, 3, 0.9, 4), te)
+    if rd.hero_win:
+        # crowd roar from the winning moment through the end card
+        cl = total - t_fin + 0.2; n = int(SR * cl); tt = np.arange(n) / SR
+        env = np.minimum(1, tt / 0.35) * np.clip(1 - (tt - 1.6) / (cl - 1.6), 0.25, 1)
+        roar = np.zeros(n, np.float32)
+        for k in range(4):
+            layer = noise(cl, 1.0, 0.0, 0.10 + 0.05 * k, 40 + k)
+            am = 1 + 0.35 * np.sin(2 * np.pi * (2.3 + 1.7 * k) * tt + k)
+            roar += layer[:n] * am.astype(np.float32)
+        add((roar * env * 0.16).astype(np.float32), t_fin)
+        # 'FINALLY' brass stab
+        for nn in (48, 55, 60, 64, 67, 72):
+            add(tone(mid(nn), 1.6, 0.075, 1.6, (1, 0.7, 0.45, 0.3, 0.18)), t_fin + 0.02)
+        # samba groove on the end card (surdo + tamborim + shaker), 100 bpm
+        per = 0.6; s16 = per / 4
+        surdo = lambda g: tone(62, 0.5, 0.75 * g, 7, (1, 0.35))
+        tam = tone(980, 0.06, 0.16, 60, (1, 0.4))
+        tam[:int(SR * 0.05)] += noise(0.05, 0.10, 80, 0.95, 51)[:int(SR * 0.05)]
+        shk = noise(0.06, 0.07, 70, 0.97, 52)
+        pat = [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0]
+        tk, step = te + 0.45, 0
+        while tk < total - 0.05:
+            if step % 8 == 4: add(surdo(1.0), tk)
+            elif step % 8 == 0: add(surdo(0.45), tk)
+            if pat[step % 16]: add(tam, tk, 0.9 if step % 4 == 0 else 0.6)
+            add(shk, tk, 0.8 if step % 2 else 0.5)
+            tk += s16; step += 1
+        # victory motif
+        for k, (nn, dt_) in enumerate([(72, 0), (76, .15), (79, .3), (84, .45), (79, .75), (84, .9), (88, 1.2)]):
+            add(tone(mid(nn), 0.5, 0.13, 5, (1, 0.5, 0.25)), te + 0.5 + dt_)
     per = 60 / 116; tk = total - per
-    while tk > te + 0.7:
+    while tk > te + 0.7 and not rd.hero_win:
         add(kick, tk, 0.85); add(hat, tk + per / 2); tk -= per
     pl = total - (te + 0.6); n = int(SR * pl); tt = np.arange(n) / SR
     env = np.minimum(1, tt / 0.35) * np.minimum(1, (pl - tt) / 0.2 + 0.5)
@@ -669,6 +796,12 @@ def main():
     best_after = a.place if best_before is None else min(best_before, a.place)
     ep = dict(day=day, place=a.place, best=best_before, best_after=best_after,
               new_best=best_before is not None and a.place < best_before, cta=a.cta, winline=a.winline)
+    if a.place == 1:
+        try:
+            hist = sorted(json.load(open(STATE))['history'], key=lambda h: h['day'])
+            ep['journey'] = [h['place'] for h in hist if h['day'] < day] + [1]
+        except Exception:
+            ep['journey'] = [1]
     rd = R3(sim, ep, hi, ri, nm)
     total = rd.ntot / FPS
     meta = dict(day=day, mode=mode, seed=seed, n=sim.n, place=a.place, winner=sim.names[sim.winner],
@@ -679,7 +812,7 @@ def main():
     if a.preview:
         t_out = lambda ts: int(rd.out_time(ts) * FPS)
         picks = {0, 8, 20, 45, t_out(sim.T * 0.3), t_out(sim.T * 0.55), rd.nsim - 40, rd.nsim - 1, rd.nsim + 8,
-                 rd.nsim + rd.nfz + 50, rd.ntot - 20, rd.ntot - 1}
+                 rd.nsim + rd.nfz - 6, rd.nsim + rd.nfz + 50, rd.nsim + rd.nfz + 100, rd.ntot - 20, rd.ntot - 1}
         for nt, m in nm: picks.add(t_out(nt) + 10)
         if sim.dead_t[hi] >= 0: picks.add(t_out(sim.dead_t[hi]) + 18)
         for fi in range(rd.ntot):

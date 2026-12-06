@@ -1,6 +1,6 @@
 {
- "day": 8,
- "best": 2,
+ "day": 9,
+ "best": 1,
  "history": [
   {
    "day": 1,
@@ -133,7 +133,28 @@
    ],
    "score": 13.35,
    "v": 3
+  },
+  {
+   "day": 9,
+   "mode": "hole",
+   "seed": 99648,
+   "n": 15,
+   "place": 1,
+   "winner": "Brazil",
+   "rival_place": 2,
+   "best": 1,
+   "new_best": true,
+   "dur": 21.0,
+   "near_misses": [
+    2.32,
+    10.78,
+    13.68
+   ],
+   "score": 24.31,
+   "v": 3,
+   "finale": true
   }
  ],
- "rival": "Argentina"
+ "rival": "Argentina",
+ "complete": true
 }
